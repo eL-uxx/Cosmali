@@ -1,0 +1,1648 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<style>
+    .script-editor {
+        height: 400px;
+        font-family: monospace;
+        font-size: 14px;
+        line-height: 1.5;
+        resize: vertical;
+        background-color: #1e1e1e;
+        color: #d4d4d4;
+        border-color: rgba(255, 255, 255, 0.1);
+    }
+    
+    .script-item {
+        transition: all 0.3s ease;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .script-item:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0, 123, 255, 0.15);
+    }
+    
+    .script-actions {
+        visibility: hidden;
+        opacity: 0;
+        transition: all 0.3s ease;
+    }
+    
+    .script-item:hover .script-actions {
+        visibility: visible;
+        opacity: 1;
+    }
+    
+    .script-type-badge {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+    }
+    
+    .script-status-badge {
+        position: absolute;
+        top: 42px;
+        right: 12px;
+    }
+
+    /* Custom checkbox styling for better theme integration */
+    .script-checkbox {
+        width: 18px;
+        height: 18px;
+        background-color: rgba(255, 255, 255, 0.1);
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-radius: 4px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+    }
+
+    .script-checkbox:checked {
+        background-color: #007bff;
+        border-color: #007bff;
+        box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+    }
+
+    .script-checkbox:hover {
+        border-color: rgba(255, 255, 255, 0.5);
+        background-color: rgba(255, 255, 255, 0.15);
+    }
+
+    .script-checkbox:checked:hover {
+        background-color: #0056b3;
+        border-color: #0056b3;
+    }
+
+    .script-checkbox:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.25);
+    }
+
+    .script-checkbox:checked::after {
+        content: '✓';
+        position: absolute;
+        top: -2px;
+        left: 2px;
+        font-size: 14px;
+        color: white;
+        font-weight: bold;
+    }
+
+    /* Script item hover effect when checkbox is checked */
+    .script-item:has(.script-checkbox:checked) {
+        background: linear-gradient(135deg, rgba(0, 123, 255, 0.1), rgba(0, 123, 255, 0.05));
+        border: 1px solid rgba(0, 123, 255, 0.3);
+        transform: translateY(-1px);
+        box-shadow: 0 4px 15px rgba(0, 123, 255, 0.2);
+    }
+
+    /* CodeMirror styling */
+    .CodeMirror {
+        height: 400px;
+        border-radius: 4px;
+        font-family: 'Consolas', monospace;
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    /* Stats cards */
+    .stats-card {
+        background: rgba(25, 25, 25, 0.8);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        transition: all 0.3s ease;
+    }
+
+    .stats-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Filter section */
+    .filter-section {
+        background: rgba(25, 25, 25, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+    }
+
+    /* Script grid */
+    .script-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+        gap: 1.5rem;
+        margin-top: 1rem;
+    }
+
+    /* Modal improvements */
+    .modal-content {
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-header {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .modal-footer {
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* Badge improvements */
+    .badge {
+        font-size: 0.75rem;
+        padding: 0.375rem 0.5rem;
+    }
+
+    /* Dropdown menu improvements */
+    .dropdown-menu {
+        background: rgba(25, 25, 25, 0.95);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .dropdown-item {
+        transition: all 0.2s ease;
+    }
+
+    .dropdown-item:hover {
+        background: rgba(0, 123, 255, 0.2);
+        color: #fff;
+    }
+
+    /* Loading animations */
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.7);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 9999;
+        display: none;
+    }
+
+    .spinner {
+        border: 4px solid rgba(255, 255, 255, 0.1);
+        border-left: 4px solid #007bff;
+        border-radius: 50%;
+        width: 50px;
+        height: 50px;
+        animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="spinner"></div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="glass p-4">
+                <!-- Header Section -->
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h2 class="welcome-text mb-1">Script Management</h2>
+                        <p class="text-muted mb-0">Create, manage, and organize all your scripts in one place</p>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-primary" onclick="showCreateModal()">
+                            <i class="fas fa-plus me-1"></i> Create Script
+                        </button>
+                        <button class="btn btn-outline-info" onclick="showImportModal()">
+                            <i class="fas fa-file-import me-1"></i> Import
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stats Overview -->
+                <div class="row mb-4">
+                    <div class="col-md-3">
+                        <div class="stats-card p-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h4 class="text-primary mb-0" id="totalScripts">{{ scripts|length }}</h4>
+                                    <small class="text-muted">Total Scripts</small>
+                                </div>
+                                <i class="fas fa-file-code fa-2x text-primary opacity-75"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card p-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h4 class="text-warning mb-0" id="globalScripts">{{ scripts|selectattr('is_global', 'equalto', 1)|list|length }}</h4>
+                                    <small class="text-muted">Global Scripts</small>
+                                </div>
+                                <i class="fas fa-globe fa-2x text-warning opacity-75"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card p-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h4 class="text-info mb-0" id="userScripts">{{ scripts|selectattr('is_global', 'equalto', 0)|list|length }}</h4>
+                                    <small class="text-muted">User Scripts</small>
+                                </div>
+                                <i class="fas fa-user fa-2x text-info opacity-75"></i>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card p-3 rounded">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h4 class="text-success mb-0" id="selectedCount">0</h4>
+                                    <small class="text-muted">Selected</small>
+                                </div>
+                                <i class="fas fa-check-square fa-2x text-success opacity-75"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filter and Search Section -->
+                <div class="filter-section p-3 mb-4">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <label for="scriptTypeFilter" class="form-label">Script Type:</label>
+                            <select class="form-select bg-dark text-light" id="scriptTypeFilter" onchange="filterScripts()">
+                                <option value="all">All Scripts</option>
+                                <option value="global">Global Scripts</option>
+                                <option value="user">User Scripts</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="userFilter" class="form-label">Assigned User:</label>
+                            <select class="form-select bg-dark text-light" id="userFilter" onchange="filterScripts()">
+                                <option value="all">All Users</option>
+                                {% for user in users %}
+                                <option value="{{ user.id }}">{{ user.pcname|e }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="searchInput" class="form-label">Search:</label>
+                            <input type="text" class="form-control bg-dark text-light" id="searchInput" placeholder="Search scripts..." onkeyup="filterScripts()">
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <div class="btn-group w-100" role="group">
+                                <input type="checkbox" class="btn-check" id="selectAllScripts" autocomplete="off" onchange="toggleAllScripts()">
+                                <label class="btn btn-outline-primary" for="selectAllScripts">
+                                    <i class="fas fa-check-square me-1"></i> Select All
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <div class="d-flex gap-2" id="bulkActions" style="display: none;">
+                                <button class="btn btn-sm btn-outline-info" onclick="showExportModal()">
+                                    <i class="fas fa-file-export me-1"></i> Export Selected
+                                </button>
+                                <button class="btn btn-sm btn-outline-warning" onclick="showBulkEditModal()">
+                                    <i class="fas fa-edit me-1"></i> Bulk Edit
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger" onclick="bulkDeleteScripts()">
+                                    <i class="fas fa-trash me-1"></i> Delete Selected
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Scripts Grid -->
+                <div class="script-grid" id="scriptsContainer">
+                    {% for script in scripts %}
+                    <div class="script-item glass p-3 position-relative" data-script-id="{{ script.id }}" data-script-type="{{ 'global' if script.is_global else 'user' }}" data-user-id="{{ script.user_id or '' }}" data-name="{{ script.name|e }}" data-description="{{ (script.description or '')|e }}" data-is-global="{{ 1 if script.is_global else 0 }}">
+                        <textarea class="d-none script-raw-content" data-script-content-id="{{ script.id }}">{{ script.content|e }}</textarea>
+                        <div class="form-check position-absolute" style="top: 12px; left: 12px; z-index: 5;">
+                            <input class="form-check-input script-checkbox" type="checkbox" value="{{ script.id }}" id="script-check-{{ script.id }}" onchange="updateSelectedCount()">
+                            <label class="form-check-label sr-only" for="script-check-{{ script.id }}">Select {{ script.name }}</label>
+                        </div>
+                        
+                        <span class="script-type-badge badge {% if script.is_global %}bg-warning{% else %}bg-info{% endif %}">
+                            {% if script.is_global %}Global{% else %}User{% endif %}
+                        </span>
+                        
+                        {% if script.user_name %}
+                        <span class="script-status-badge badge bg-secondary" style="top: 72px; right: 12px;">
+                            {{ script.user_name }}
+                        </span>
+                        {% elif not script.is_global %}
+                        <span class="script-status-badge badge bg-secondary" style="top: 72px; right: 12px;">
+                            Unassigned
+                        </span>
+                        {% endif %}
+
+                        <h5 class="mt-2 ms-4 mb-3">{{ script.name }}</h5>
+                        
+                        {% if script.description %}
+                        <p class="text-muted small mb-2">{{ script.description }}</p>
+                        {% endif %}
+
+                        <div class="mb-3">
+                            <pre class="bg-dark p-2 rounded text-light" style="max-height: 150px; overflow-y: auto; font-size: 12px;">{{ script.content }}</pre>
+                        </div>
+
+                                                <div class="d-flex justify-content-between align-items-start">
+                                                        <small class="text-muted small">
+                                                                <div><strong>Created:</strong> {{ script.created_at }}</div>
+                                                                <div><strong>Runs:</strong> {{ script.run_count or 0 }} {% if script.pending_runs %}<span class="badge bg-warning text-dark ms-1">{{ script.pending_runs }} pending</span>{% endif %}</div>
+                                                                <div><strong>Last Run:</strong> {% if script.last_run_at %}{{ script.last_run_at }}{% else %}<span class="text-secondary">Never</span>{% endif %}</div>
+                                                                <div><strong>Status:</strong> {% if script.executed %}<span class="badge bg-success">Executed</span>{% else %}<span class="badge bg-danger">Not Executed</span>{% endif %}</div>
+                                                                {% if script.description %}
+                                                                    <div class="mt-1"><i class="fas fa-info-circle me-1"></i>{{ script.description[:60] }}{% if script.description|length > 60 %}...{% endif %}</div>
+                                                                {% endif %}
+                                                        </small>
+                            <div class="script-actions">
+                                <div class="btn-group" role="group">
+                                    <button type="button" class="btn btn-sm btn-secondary dropdown-toggle" data-bs-toggle="dropdown">
+                                        <i class="fas fa-cog"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-dark">
+                                        <li><a class="dropdown-item" href="#" onclick="editScriptFromCard({{ script.id }})"><i class="fas fa-edit me-2"></i>Edit</a></li>
+                                        <li><a class="dropdown-item" href="#" onclick="showVersionHistory({{ script.id }})"><i class="fas fa-history me-2"></i>Version History</a></li>
+                                        <li><a class="dropdown-item" href="#" onclick='testScript({{ script.id }}, {{ script.content|tojson }})'><i class="fas fa-flask me-2"></i>Test Script</a></li>
+                                        <li><a class="dropdown-item" href="#" onclick='duplicateScript({{ script.id }}, {{ script.name|tojson }})'><i class="fas fa-copy me-2"></i>Duplicate</a></li>
+                                        <li><a class="dropdown-item" href="#" onclick="copyScriptContent({{ script.id }})"><i class="fas fa-clipboard me-2"></i>Copy Content</a></li>
+                                        <li><a class="dropdown-item" href="/script/download/{{ script.id }}"><i class="fas fa-download me-2"></i>Download .ps1</a></li>
+                                        {% if script.is_global %}
+                                        <li><a class="dropdown-item text-warning" href="#" onclick="resetGlobal({{ script.id }})"><i class="fas fa-redo me-2"></i>Reset (re-run for all)</a></li>
+                                        {% endif %}
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item" href="#" onclick="changeScriptType({{ script.id }})"><i class="fas fa-exchange-alt me-2"></i>Change Type</a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item text-danger" href="#" onclick="deleteScript({{ script.id }})"><i class="fas fa-trash me-2"></i>Delete</a></li>
+                                    </ul>
+                                </div>
+                                <button class="btn btn-sm btn-success ms-1" onclick="showExecuteModal({{ script.id }})">
+                                    <i class="fas fa-play"></i> Execute
+                                </button>
+                                <button class="btn btn-sm btn-outline-light ms-1" onclick="copyScriptContent({{ script.id }})" title="Copy to clipboard">
+                                    <i class="fas fa-clipboard"></i>
+                                </button>
+                                <a class="btn btn-sm btn-outline-info ms-1" href="/script/download/{{ script.id }}" title="Download .ps1">
+                                    <i class="fas fa-download"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    
+                    {% if not scripts %}
+                    <div class="col-12">
+                        <div class="text-center py-5">
+                            <i class="fas fa-file-code fa-4x text-muted mb-3"></i>
+                            <h4 class="text-muted">No Scripts Found</h4>
+                            <p class="text-muted">Create your first script to get started</p>
+                            <button class="btn btn-primary" onclick="showCreateModal()">
+                                <i class="fas fa-plus me-1"></i> Create Script
+                            </button>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create/Edit Script Modal -->
+<div class="modal fade" id="scriptModal" tabindex="-1" aria-labelledby="scriptModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content bg-dark">
+            <div class="modal-header">
+                <h5 class="modal-title" id="scriptModalLabel">Create Script</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="scriptForm" onsubmit="saveScript(event)">
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label for="scriptName" class="form-label">Script Name</label>
+                                <input type="text" class="form-control bg-dark text-light" id="scriptName" name="name" required>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label for="scriptType" class="form-label">Script Type</label>
+                                <select class="form-select bg-dark text-light" id="scriptType" name="script_type" onchange="toggleUserAssignment()">
+                                    <option value="global">Global Script</option>
+                                    <option value="user">User Script</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="mb-3" id="userAssignmentDiv" style="display: none;">
+                                <label for="assignedUser" class="form-label">Assigned User (Optional)</label>
+                                <select class="form-select bg-dark text-light" id="assignedUser" name="user_id">
+                                    <option value="">Select User (Optional)</option>
+                                    {% for user in users %}
+                                    <option value="{{ user.id }}">{{ user.pcname|e }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="scriptDescription" class="form-label">Description (Optional)</label>
+                        <input type="text" class="form-control bg-dark text-light" id="scriptDescription" name="description" placeholder="Brief description of what this script does...">
+                    </div>
+                    <div class="mb-3">
+                        <label for="scriptContent" class="form-label">PowerShell Script</label>
+                        <textarea class="form-control script-editor" id="scriptContent" name="content" rows="20"></textarea>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" id="obfuscateBeforeSave">
+                        <label class="form-check-label" for="obfuscateBeforeSave">Obfuscate with PowerCrypt before saving</label>
+                    </div>
+                    <div class="d-flex gap-2 mb-3">
+                        <button type="button" class="btn btn-warning" onclick="testCurrentScript()">
+                            <i class="fas fa-flask me-1"></i> Test Script
+                        </button>
+                        <button type="button" class="btn btn-info" onclick="showTemplatesModal()">
+                            <i class="fas fa-code me-1"></i> Templates
+                        </button>
+                    </div>
+                    <input type="hidden" id="scriptId" name="script_id">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-1"></i> Save Script
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Include all the other modals and JavaScript -->
+{% include 'scripts/modals/test_results.html' %}
+{% include 'scripts/modals/version_history.html' %}
+{% include 'scripts/modals/export_collection.html' %}
+{% include 'scripts/modals/import_collection.html' %}
+{% include 'scripts/modals/execute_script.html' %}
+{% include 'components/websocket_connection.html' %}
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let scriptEditor;
+    let currentScriptId = null;
+    let currentExecuteScriptId = null; // Store script ID for execution
+    let isEditMode = false;
+
+    document.addEventListener('DOMContentLoaded', function() {
+        // Initialize CodeMirror
+        const scriptContent = document.getElementById('scriptContent');
+        if (scriptContent) {
+            scriptEditor = CodeMirror.fromTextArea(scriptContent, {
+                mode: 'powershell',
+                theme: 'dracula',
+                lineNumbers: true,
+                indentUnit: 4,
+                autoCloseBrackets: true,
+                matchBrackets: true,
+                styleActiveLine: true,
+                extraKeys: {"Ctrl-Space": "autocomplete"},
+                tabSize: 4,
+                indentWithTabs: true
+            });
+        }
+
+        // Initialize selected count
+        updateSelectedCount();
+
+        // Set up periodic stats refresh
+        setInterval(refreshStats, 30000); // Refresh every 30 seconds
+    });
+
+    function showCreateModal() {
+        isEditMode = false;
+        currentScriptId = null;
+        document.getElementById('scriptModalLabel').textContent = 'Create Script';
+        document.getElementById('scriptForm').reset();
+        document.getElementById('scriptId').value = '';
+        
+        if (scriptEditor) {
+            scriptEditor.setValue('# Enter your PowerShell script here\n\n');
+        }
+
+        toggleUserAssignment();
+        
+        const modal = new bootstrap.Modal(document.getElementById('scriptModal'));
+        modal.show();
+        
+        setTimeout(() => {
+            if (scriptEditor) scriptEditor.refresh();
+        }, 200);
+    }
+
+    function editScript(id, name, content, description, isGlobal, userId) {
+        isEditMode = true;
+        currentScriptId = id;
+        document.getElementById('scriptModalLabel').textContent = 'Edit Script';
+        
+        document.getElementById('scriptName').value = name;
+        document.getElementById('scriptDescription').value = description || '';
+        document.getElementById('scriptType').value = isGlobal ? 'global' : 'user';
+        document.getElementById('assignedUser').value = userId || '';
+        document.getElementById('scriptId').value = id;
+        
+        if (scriptEditor) {
+            scriptEditor.setValue(content);
+        }
+
+        toggleUserAssignment();
+        
+        const modal = new bootstrap.Modal(document.getElementById('scriptModal'));
+        modal.show();
+        
+        setTimeout(() => {
+            if (scriptEditor) scriptEditor.refresh();
+        }, 200);
+    }
+
+    function editScriptFromCard(id) {
+        const card = document.querySelector(`[data-script-id="${id}"]`);
+        if (!card) return;
+        const name = card.getAttribute('data-name') || '';
+        const description = card.getAttribute('data-description') || '';
+        const isGlobal = card.getAttribute('data-is-global') === '1';
+        const userId = card.getAttribute('data-user-id') || '';
+        const rawEl = document.querySelector(`.script-raw-content[data-script-content-id="${id}"]`);
+        let content = '';
+        if (rawEl) {
+            content = rawEl.value !== undefined ? rawEl.value : rawEl.textContent;
+        }
+        content = content.replace(/\r\n/g,'\n');
+        editScript(id, name, content, description, isGlobal, userId);
+    }
+
+    function toggleUserAssignment() {
+        const scriptType = document.getElementById('scriptType').value;
+        const userDiv = document.getElementById('userAssignmentDiv');
+        const userSelect = document.getElementById('assignedUser');
+        
+        if (scriptType === 'user') {
+            userDiv.style.display = 'block';
+            userSelect.required = false; // Allow user scripts without assignment
+        } else {
+            userDiv.style.display = 'none';
+            userSelect.required = false;
+            userSelect.value = '';
+        }
+    }
+
+    function saveScript(event) {
+        event.preventDefault();
+        
+        if (scriptEditor) {
+            scriptEditor.save();
+        }
+
+        const formData = new FormData(event.target);
+        const url = isEditMode ? '/script/update' : '/script/create';
+        const shouldObfuscate = document.getElementById('obfuscateBeforeSave').checked;
+
+        const doSubmit = (fd) => {
+            showLoading();
+            fetch(url, { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(data => {
+                hideLoading();
+                if (data.status === 'success') {
+                    showNotification('Script saved successfully!', 'success');
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('scriptModal'));
+                    modal.hide();
+                    window.location.reload();
+                } else {
+                    showNotification(data.message || 'Error saving script', 'error');
+                }
+            })
+            .catch(err => {
+                hideLoading();
+                console.error('Error saving script:', err);
+                showNotification('Error saving script', 'error');
+            });
+        };
+
+        if (!shouldObfuscate) {
+            return doSubmit(formData);
+        }
+
+        // Obfuscate via backend
+        const content = formData.get('content') || '';
+        if (!String(content).trim()) {
+            return doSubmit(formData); // nothing to obfuscate
+        }
+        showLoading();
+        fetch('/script/obfuscate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: String(content) })
+        })
+        .then(r => r.json())
+        .then(obf => {
+            hideLoading();
+            if (obf.status === 'success' && obf.obfuscated) {
+                formData.set('content', obf.obfuscated);
+                doSubmit(formData);
+            } else {
+                showNotification(obf.message || 'Obfuscation failed; saving original content', 'error');
+                doSubmit(formData);
+            }
+        })
+        .catch(err => {
+            hideLoading();
+            console.error('Obfuscation error:', err);
+            showNotification('Obfuscation error; saving original content', 'error');
+            doSubmit(formData);
+        });
+    }
+
+    function filterScripts() {
+        const scriptType = document.getElementById('scriptTypeFilter').value;
+        const userId = document.getElementById('userFilter').value;
+        const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+        
+        const scriptItems = document.querySelectorAll('.script-item');
+        let visibleCount = 0;
+        
+        scriptItems.forEach(item => {
+            const itemScriptType = item.dataset.scriptType;
+            const itemUserId = item.dataset.userId;
+            const scriptName = item.querySelector('h5').textContent.toLowerCase();
+            const scriptContent = item.querySelector('pre').textContent.toLowerCase();
+            
+            let show = true;
+            
+            // Filter by script type
+            if (scriptType !== 'all' && itemScriptType !== scriptType) {
+                show = false;
+            }
+            
+            // Filter by user
+            if (userId !== 'all' && userId !== itemUserId) {
+                show = false;
+            }
+            
+            // Filter by search term
+            if (searchTerm && !scriptName.includes(searchTerm) && !scriptContent.includes(searchTerm)) {
+                show = false;
+            }
+            
+            if (show) {
+                item.style.display = 'block';
+                visibleCount++;
+            } else {
+                item.style.display = 'none';
+                // Uncheck hidden items
+                const checkbox = item.querySelector('.script-checkbox');
+                if (checkbox) checkbox.checked = false;
+            }
+        });
+        
+        updateSelectedCount();
+        
+        // Show/hide empty state
+        const container = document.getElementById('scriptsContainer');
+        const existingEmpty = container.querySelector('.empty-state');
+        
+        if (visibleCount === 0 && !existingEmpty) {
+            const emptyState = document.createElement('div');
+            emptyState.className = 'empty-state col-12 text-center py-5';
+            emptyState.innerHTML = `
+                <i class="fas fa-search fa-4x text-muted mb-3"></i>
+                <h4 class="text-muted">No Scripts Found</h4>
+                <p class="text-muted">Try adjusting your filters or search terms</p>
+            `;
+            container.appendChild(emptyState);
+        } else if (visibleCount > 0 && existingEmpty) {
+            existingEmpty.remove();
+        }
+    }
+
+    function toggleAllScripts() {
+        const selectAllCheckbox = document.getElementById('selectAllScripts');
+        const visibleCheckboxes = document.querySelectorAll('.script-item:not([style*="display: none"]) .script-checkbox');
+        
+        visibleCheckboxes.forEach(checkbox => {
+            checkbox.checked = selectAllCheckbox.checked;
+        });
+        
+        updateSelectedCount();
+    }
+
+    function updateSelectedCount() {
+        const selectedCheckboxes = document.querySelectorAll('.script-checkbox:checked');
+        const count = selectedCheckboxes.length;
+        
+        document.getElementById('selectedCount').textContent = count;
+        
+        // Show/hide bulk actions
+        const bulkActions = document.getElementById('bulkActions');
+        if (count > 0) {
+            bulkActions.style.display = 'flex';
+        } else {
+            bulkActions.style.display = 'none';
+        }
+        
+        // Update select all state
+        const visibleCheckboxes = document.querySelectorAll('.script-item:not([style*="display: none"]) .script-checkbox');
+        const checkedVisible = document.querySelectorAll('.script-item:not([style*="display: none"]) .script-checkbox:checked');
+        const selectAllCheckbox = document.getElementById('selectAllScripts');
+        
+        if (checkedVisible.length === 0) {
+            selectAllCheckbox.indeterminate = false;
+            selectAllCheckbox.checked = false;
+        } else if (checkedVisible.length === visibleCheckboxes.length) {
+            selectAllCheckbox.indeterminate = false;
+            selectAllCheckbox.checked = true;
+        } else {
+            selectAllCheckbox.indeterminate = true;
+        }
+    }
+
+    function showLoading() {
+        document.getElementById('loadingOverlay').style.display = 'flex';
+    }
+
+    function hideLoading() {
+        document.getElementById('loadingOverlay').style.display = 'none';
+    }
+
+    function showNotification(message, type = 'info') {
+        const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-danger' : 'alert-info';
+        const notification = document.createElement('div');
+        notification.className = `alert ${alertClass} alert-dismissible fade show position-fixed`;
+        notification.style.cssText = 'top: 20px; right: 20px; z-index: 10000; min-width: 300px;';
+        notification.innerHTML = `
+            ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+        
+        document.body.appendChild(notification);
+        
+        setTimeout(() => {
+            if (notification.parentNode) {
+                notification.parentNode.removeChild(notification);
+            }
+        }, 5000);
+    }
+
+    function refreshStats() {
+        fetch('/script/api/script-stats')
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                document.getElementById('totalScripts').textContent = data.stats.total_scripts;
+                document.getElementById('globalScripts').textContent = data.stats.global_scripts;
+                document.getElementById('userScripts').textContent = data.stats.user_scripts;
+            }
+        })
+        .catch(error => console.error('Error refreshing stats:', error));
+    }
+
+    // Additional functions for script operations
+    function testScript(scriptId, content) {
+        fetch('/script/user-test-script', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: `script_id=${scriptId}&content=${encodeURIComponent(content)}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            showTestResults(data);
+        })
+        .catch(error => {
+            console.error('Error testing script:', error);
+            showNotification('Error testing script', 'error');
+        });
+    }
+
+    function showTestResults(data) {
+        const modal = new bootstrap.Modal(document.getElementById('testResultsModal'));
+        const content = document.getElementById('testResultsContent');
+        
+        if (data.status === 'success') {
+            // The response structure is flat, not nested under 'results'
+            const hasErrors = !data.syntax_valid || (data.syntax_errors && data.syntax_errors.length > 0);
+            content.innerHTML = `
+                <div class="alert alert-${hasErrors ? 'danger' : 'success'} border-0" style="background: rgba(${hasErrors ? '220, 53, 69' : '25, 135, 84'}, 0.1); border-left: 4px solid ${hasErrors ? '#dc3545' : '#198754'} !important;">
+                    <div class="d-flex align-items-center">
+                        <i class="fas ${hasErrors ? 'fa-exclamation-triangle' : 'fa-check-circle'} me-3" style="font-size: 1.5rem; color: ${hasErrors ? '#dc3545' : '#198754'};"></i>
+                        <div>
+                            <h6 class="mb-1" style="color: ${hasErrors ? '#dc3545' : '#198754'};">${hasErrors ? 'Issues Found' : 'Script Analysis Complete'}</h6>
+                            <small class="text-muted">PowerShell AST analysis completed</small>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <div class="d-flex align-items-center p-3 rounded" style="background: rgba(${data.syntax_valid ? '25, 135, 84' : '220, 53, 69'}, 0.1);">
+                            <i class="fas ${data.syntax_valid ? 'fa-check' : 'fa-times'} me-3" style="font-size: 1.2rem; color: ${data.syntax_valid ? '#198754' : '#dc3545'};"></i>
+                            <div>
+                                <div class="fw-bold text-${data.syntax_valid ? 'success' : 'danger'}">Syntax: ${data.syntax_valid ? 'Valid' : 'Invalid'}</div>
+                                <small class="text-muted">PowerShell syntax check</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="d-flex align-items-center p-3 rounded" style="background: rgba(${data.risk_level === 'low' ? '25, 135, 84' : data.risk_level === 'medium' ? '255, 193, 7' : '220, 53, 69'}, 0.1);">
+                            <i class="fas fa-shield-alt me-3" style="font-size: 1.2rem; color: ${data.risk_level === 'low' ? '#198754' : data.risk_level === 'medium' ? '#ffc107' : '#dc3545'};"></i>
+                            <div>
+                                <div class="fw-bold text-${data.risk_level === 'low' ? 'success' : data.risk_level === 'medium' ? 'warning' : 'danger'}">Risk: ${data.risk_level.toUpperCase()}</div>
+                                <small class="text-muted">Security assessment</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                ${data.syntax_errors && data.syntax_errors.length > 0 ? `
+                    <div class="card border-0 mb-3" style="background: rgba(220, 53, 69, 0.05);">
+                        <div class="card-header border-0" style="background: rgba(220, 53, 69, 0.1);">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-exclamation-circle me-2 text-danger"></i>
+                                <strong class="text-danger">Syntax Errors</strong>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <ul class="mb-0">
+                                ${data.syntax_errors.map(error => `<li class="text-danger mb-1"><code class="text-danger bg-transparent">${error}</code></li>`).join('')}
+                            </ul>
+                        </div>
+                    </div>
+                ` : ''}
+                
+                ${data.dangerous_commands && data.dangerous_commands.length > 0 ? `
+                    <div class="card border-0 mb-3" style="background: rgba(255, 193, 7, 0.05);">
+                        <div class="card-header border-0" style="background: rgba(255, 193, 7, 0.1);">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-exclamation-triangle me-2 text-warning"></i>
+                                <strong class="text-warning">Dangerous Commands Detected</strong>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                ${data.dangerous_commands.map(cmd => `
+                                    <div class="col-md-6 mb-2">
+                                        <span class="badge bg-warning text-dark me-1">
+                                            <i class="fas fa-exclamation-triangle me-1"></i>${cmd}
+                                        </span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+                
+                ${data.analysis ? `
+                    <div class="card border-0" style="background: rgba(13, 202, 240, 0.05);">
+                        <div class="card-header border-0" style="background: rgba(13, 202, 240, 0.1);">
+                            <div class="d-flex align-items-center">
+                                <i class="fas fa-chart-line me-2 text-info"></i>
+                                <strong class="text-info">Script Analysis</strong>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="row text-center">
+                                <div class="col-md-2">
+                                    <div class="d-flex flex-column align-items-center">
+                                        <i class="fas fa-list-ol text-primary mb-1" style="font-size: 1.5rem;"></i>
+                                        <div class="fw-bold text-primary">${data.analysis.lines}</div>
+                                        <small class="text-muted">Lines</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="d-flex flex-column align-items-center">
+                                        <i class="fas fa-font text-info mb-1" style="font-size: 1.5rem;"></i>
+                                        <div class="fw-bold text-info">${data.analysis.characters}</div>
+                                        <small class="text-muted">Characters</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="d-flex flex-column align-items-center">
+                                        <i class="fas fa-terminal text-success mb-1" style="font-size: 1.5rem;"></i>
+                                        <div class="fw-bold text-success">${data.analysis.commands_detected}</div>
+                                        <small class="text-muted">Commands</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="d-flex flex-column align-items-center">
+                                        <i class="fas fa-code text-warning mb-1" style="font-size: 1.5rem;"></i>
+                                        <div class="fw-bold text-warning">${data.analysis.functions_defined || 0}</div>
+                                        <small class="text-muted">Functions</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="d-flex flex-column align-items-center">
+                                        <i class="fas fa-dollar-sign text-secondary mb-1" style="font-size: 1.5rem;"></i>
+                                        <div class="fw-bold text-secondary">${data.analysis.variables_used || 0}</div>
+                                        <small class="text-muted">Variables</small>
+                                    </div>
+                                </div>
+                                <div class="col-md-2">
+                                    <div class="d-flex flex-column align-items-center">
+                                        <i class="fas fa-cogs text-danger mb-1" style="font-size: 1.5rem;"></i>
+                                        <div class="fw-bold text-danger">${data.analysis.complexity_score || 0}</div>
+                                        <small class="text-muted">Complexity</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ` : ''}
+            `;
+        } else {
+            content.innerHTML = `
+                <div class="alert alert-danger border-0" style="background: rgba(220, 53, 69, 0.1); border-left: 4px solid #dc3545 !important;">
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-exclamation-triangle me-3" style="font-size: 1.5rem; color: #dc3545;"></i>
+                        <div>
+                            <h6 class="mb-1 text-danger">Analysis Failed</h6>
+                            <div class="text-muted">${data.message || 'Unknown error occurred during script analysis'}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        document.getElementById('retestButton').style.display = 'inline-block';
+        modal.show();
+    }
+
+    function showVersionHistory(scriptId) {
+        const modal = new bootstrap.Modal(document.getElementById('versionHistoryModal'));
+        const content = document.getElementById('versionHistoryContent');
+        
+        // Show loading
+        content.innerHTML = `
+            <div class="text-center">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading version history...</span>
+                </div>
+                <p class="mt-2">Loading version history...</p>
+            </div>
+        `;
+        
+        modal.show();
+        
+        fetch(`/script/user-version-history/${scriptId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const versions = data.versions;
+                if (versions.length === 0) {
+                    content.innerHTML = `
+                        <div class="text-center py-5">
+                            <i class="fas fa-history fa-3x text-muted mb-3"></i>
+                            <h5 class="text-muted">No Version History</h5>
+                            <p class="text-muted">This script has no saved versions yet.</p>
+                        </div>
+                    `;
+                } else {
+                    content.innerHTML = `
+                        <div class="table-responsive">
+                            <table class="table table-dark table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Version</th>
+                                        <th>Created</th>
+                                        <th>Notes</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${versions.map(version => `
+                                        <tr>
+                                            <td>v${version.version_number}</td>
+                                            <td>${version.created_at}</td>
+                                            <td>${version.notes || 'No notes'}</td>
+                                            <td>
+                                                <button class="btn btn-sm btn-primary" onclick="viewVersion(${version.id})">
+                                                    <i class="fas fa-eye"></i> View
+                                                </button>
+                                                <button class="btn btn-sm btn-success" onclick="restoreVersion(${version.id})">
+                                                    <i class="fas fa-undo"></i> Restore
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    `;
+                }
+                document.getElementById('saveVersionButton').style.display = 'inline-block';
+            } else {
+                content.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Error loading version history: ${data.message}
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            console.error('Error loading version history:', error);
+            content.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    Error loading version history
+                </div>
+            `;
+        });
+    }
+
+    function duplicateScript(scriptId, name) {
+        const newName = prompt(`Enter name for duplicated script:`, `${name} (Copy)`);
+        if (newName) {
+            showLoading();
+            
+            fetch('/script/duplicate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `script_id=${scriptId}&new_name=${encodeURIComponent(newName)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                hideLoading();
+                
+                if (data.status === 'success') {
+                    showNotification('Script duplicated successfully!', 'success');
+                    window.location.reload();
+                } else {
+                    showNotification(data.message || 'Error duplicating script', 'error');
+                }
+            })
+            .catch(error => {
+                hideLoading();
+                console.error('Error duplicating script:', error);
+                showNotification('Error duplicating script', 'error');
+            });
+        }
+    }
+
+    function changeScriptType(scriptId) {
+        const modal = document.createElement('div');
+        modal.className = 'modal fade';
+        modal.innerHTML = `
+            <div class="modal-dialog">
+                <div class="modal-content bg-dark">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Change Script Type</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">New Script Type:</label>
+                            <select class="form-select bg-dark text-light" id="newScriptType" onchange="toggleUserSelect()">
+                                <option value="global">Global Script</option>
+                                <option value="user">User Script</option>
+                            </select>
+                        </div>
+                        <div class="mb-3" id="userSelectDiv" style="display: none;">
+                            <label class="form-label">Assign to User (Optional):</label>
+                            <select class="form-select bg-dark text-light" id="newUserId">
+                                <option value="">Select User (Optional)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" onclick="saveScriptTypeChange(${scriptId})">Save Changes</button>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(modal);
+        
+        // Populate users dropdown
+        fetch('/script/api/users')
+        .then(response => response.json())
+        .then(users => {
+            const select = modal.querySelector('#newUserId');
+            users.forEach(user => {
+                const option = document.createElement('option');
+                option.value = user.id;
+                option.textContent = user.pcname;
+                select.appendChild(option);
+            });
+        })
+        .catch(error => console.error('Error loading users:', error));
+        
+        const bsModal = new bootstrap.Modal(modal);
+        bsModal.show();
+        
+        modal.addEventListener('hidden.bs.modal', () => {
+            document.body.removeChild(modal);
+        });
+    }
+
+    function saveScriptTypeChange(scriptId) {
+        const newType = document.getElementById('newScriptType').value;
+        const userId = document.getElementById('newUserId').value;
+        
+        // User scripts don't require user assignment anymore
+        
+        showLoading();
+        
+        fetch('/script/update-type', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: `script_id=${scriptId}&script_type=${newType}&user_id=${userId || ''}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
+            
+            if (data.status === 'success') {
+                showNotification('Script type updated successfully!', 'success');
+                window.location.reload();
+            } else {
+                showNotification(data.message || 'Error updating script type', 'error');
+            }
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error updating script type:', error);
+            showNotification('Error updating script type', 'error');
+        });
+    }
+
+    function showExecuteModal(scriptId) {
+        currentExecuteScriptId = scriptId; // Store the script ID for execution
+        const modal = new bootstrap.Modal(document.getElementById('executeModal'));
+            loadClientsForExecution();
+        modal.show();
+    }
+
+        function loadClientsForExecution() {
+            const clientSelection = document.getElementById('clientSelection');
+            clientSelection.innerHTML = '<div class="text-center py-3 w-100"><div class="spinner-border text-primary" role="status"></div><p class="mt-2">Loading clients...</p></div>';
+            fetch('/script/api/clients')
+                .then(r=>r.json())
+                .then(data => {
+                    window._allClients = data;
+                    renderClientList(data);
+                })
+                .catch(err => {
+                    console.error(err);
+                    clientSelection.innerHTML = '<div class="alert alert-danger w-100"><i class="fas fa-times me-2"></i>Error loading clients</div>';
+                });
+        }
+
+        function renderClientList(list) {
+            const clientSelection = document.getElementById('clientSelection');
+            if (!list || list.length === 0) {
+                clientSelection.innerHTML = '<div class="alert alert-warning w-100"><i class="fas fa-exclamation-triangle me-2"></i>No clients available</div>';
+                return;
+            }
+            clientSelection.innerHTML = list.map(client => `
+                <div class="client-item px-2 py-1 border-bottom d-flex align-items-center" style="gap:.5rem;">
+                    <input class="form-check-input m-0" type="checkbox" value="${client.id}" id="client-${client.id}">
+                    <label class="form-check-label flex-grow-1 small" for="client-${client.id}">
+                        <span class="badge ${client.is_active ? 'bg-success' : 'bg-secondary'} me-1"> </span>
+                        <strong>${client.pcname}</strong> <span class="text-muted">${client.ip}</span>
+                    </label>
+                </div>
+            `).join('');
+        }
+
+        function filterClientsExec(input) {
+            const term = input.value.toLowerCase();
+            const filtered = (window._allClients||[]).filter(c => c.pcname.toLowerCase().includes(term) || (c.ip||'').toLowerCase().includes(term));
+            renderClientList(filtered);
+        }
+
+        function copyScriptContent(id) {
+            const card = document.querySelector(`[data-script-id="${id}"]`);
+            if (!card) return;
+            const pre = card.querySelector('pre');
+            const text = pre ? pre.textContent : '';
+            navigator.clipboard.writeText(text).then(()=>{
+                showNotification('Script copied to clipboard','success');
+            }).catch(()=>{
+                showNotification('Copy failed','error');
+            });
+        }
+
+    function deleteScript(scriptId) {
+        // Confirm deletion
+        if (!confirm('Are you sure you want to delete this script? This action cannot be undone.')) {
+            return;
+        }
+        
+        showLoading();
+        
+        fetch(`/script/delete/${scriptId}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
+            if (data.status === 'success') {
+                showNotification('Script deleted successfully', 'success');
+                // Reload the page to update the display
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            } else {
+                showNotification(data.message || 'Error deleting script', 'error');
+            }
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error deleting script:', error);
+            showNotification('Error deleting script', 'error');
+        });
+    }
+
+    function resetGlobal(scriptId) {
+        if (!confirm('Reset this global script so it runs again for all clients?')) {
+            return;
+        }
+        showLoading();
+        const formData = new FormData();
+        formData.append('script_id', scriptId);
+        fetch('/script/reset-global', {
+            method: 'POST',
+            body: formData
+        })
+        .then(res => {
+            hideLoading();
+            if (!res.ok) {
+                showNotification('Failed to reset global script', 'error');
+            } else {
+                showNotification('Global script reset. It will re-run for all clients.', 'success');
+                setTimeout(() => window.location.reload(), 800);
+            }
+        })
+        .catch(err => {
+            hideLoading();
+            console.error('Reset error', err);
+            showNotification('Failed to reset global script', 'error');
+        });
+    }
+
+    function showExportModal() {
+        const selectedCheckboxes = document.querySelectorAll('.script-checkbox:checked');
+        if (selectedCheckboxes.length === 0) {
+            showNotification('Please select scripts to export', 'error');
+            return;
+        }
+        
+        document.getElementById('exportScriptCount').textContent = selectedCheckboxes.length;
+        const modal = new bootstrap.Modal(document.getElementById('exportModal'));
+        modal.show();
+    }
+
+    function exportScripts(event) {
+        event.preventDefault();
+        
+        const selectedCheckboxes = document.querySelectorAll('.script-checkbox:checked');
+        const scriptIds = Array.from(selectedCheckboxes).map(cb => cb.value);
+        
+        if (scriptIds.length === 0) {
+            showNotification('No scripts selected for export', 'error');
+            return;
+        }
+        
+        const formData = new FormData();
+        formData.append('script_ids', JSON.stringify(scriptIds));
+        formData.append('collection_name', document.getElementById('exportName').value);
+        formData.append('description', document.getElementById('exportDescription').value);
+        formData.append('include_versions', document.getElementById('includeVersions').checked);
+        
+        showLoading();
+        
+        fetch('/script/user-export-collection', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => {
+            if (response.ok) {
+                return response.blob();
+            } else {
+                throw new Error('Export failed');
+            }
+        })
+        .then(blob => {
+            hideLoading();
+            
+            // Create a download link with the collection name
+            const fileName = document.getElementById('exportName').value || 'scripts_export';
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${fileName}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            showNotification('Scripts exported successfully!', 'success');
+            const modal = bootstrap.Modal.getInstance(document.getElementById('exportModal'));
+            modal.hide();
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error exporting scripts:', error);
+            showNotification('Error exporting scripts', 'error');
+        });
+    }
+
+    function showImportModal() {
+        const modal = new bootstrap.Modal(document.getElementById('importModal'));
+        
+        // Populate users dropdown
+        fetch('/script/api/users')
+        .then(response => response.json())
+        .then(users => {
+            const select = document.getElementById('importUserId');
+            select.innerHTML = '<option value="">Select User</option>';
+            users.forEach(user => {
+                const option = document.createElement('option');
+                option.value = user.id;
+                option.textContent = user.pcname;
+                select.appendChild(option);
+            });
+        })
+        .catch(error => console.error('Error loading users:', error));
+        
+        modal.show();
+        
+        // Setup file change handler
+        document.getElementById('importFile').addEventListener('change', function() {
+            document.getElementById('importPreview').style.display = 'none';
+        });
+        
+        // Setup checkbox handler
+        document.getElementById('importAsUser').addEventListener('change', function() {
+            const userSelect = document.getElementById('importUserSelect');
+            if (this.checked) {
+                userSelect.style.display = 'block';
+                document.getElementById('importUserId').required = false; // Optional assignment
+            } else {
+                userSelect.style.display = 'none';
+                document.getElementById('importUserId').required = false;
+            }
+        });
+    }
+
+    function previewImport() {
+        const fileInput = document.getElementById('importFile');
+        if (!fileInput.files[0]) {
+            showNotification('Please select a file first', 'error');
+            return;
+        }
+        
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = JSON.parse(e.target.result);
+                const stats = `
+                    <strong>Collection:</strong> ${data.name || 'Unnamed'}<br>
+                    <strong>Scripts:</strong> ${data.scripts?.length || 0}<br>
+                    <strong>Total Versions:</strong> ${data.scripts?.reduce((total, script) => total + (script.versions?.length || 0), 0) || 0}
+                `;
+                document.getElementById('importStats').innerHTML = stats;
+                document.getElementById('importPreview').style.display = 'block';
+            } catch (error) {
+                showNotification('Invalid file format', 'error');
+            }
+        };
+        reader.readAsText(fileInput.files[0]);
+    }
+
+    function importScripts(event) {
+        event.preventDefault();
+        
+        const fileInput = document.getElementById('importFile');
+        if (!fileInput.files[0]) {
+            showNotification('Please select a file', 'error');
+            return;
+        }
+        
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('overwrite_existing', document.getElementById('overwriteExisting').checked);
+        formData.append('import_as_user', document.getElementById('importAsUser').checked);
+        formData.append('user_id', document.getElementById('importUserId').value);
+        
+        showLoading();
+        
+        fetch('/script/user-import-collection', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            hideLoading();
+            
+            if (data.status === 'success') {
+                showNotification(`Successfully imported ${data.imported_count} scripts!`, 'success');
+                const modal = bootstrap.Modal.getInstance(document.getElementById('importModal'));
+                modal.hide();
+                window.location.reload();
+            } else {
+                showNotification(data.message || 'Error importing scripts', 'error');
+            }
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error importing scripts:', error);
+            showNotification('Error importing scripts', 'error');
+        });
+    }
+
+    function showBulkEditModal() {
+        const selectedCheckboxes = document.querySelectorAll('.script-checkbox:checked');
+        if (selectedCheckboxes.length === 0) {
+            showNotification('Please select scripts to edit', 'error');
+            return;
+        }
+        
+        showNotification(`Bulk edit for ${selectedCheckboxes.length} scripts coming soon!`, 'info');
+    }
+
+    function bulkDeleteScripts() {
+        const selectedCheckboxes = document.querySelectorAll('.script-checkbox:checked');
+        if (selectedCheckboxes.length === 0) {
+            showNotification('Please select scripts to delete', 'error');
+            return;
+        }
+        
+        if (confirm(`Are you sure you want to delete ${selectedCheckboxes.length} script(s)? This action cannot be undone.`)) {
+            const scriptIds = Array.from(selectedCheckboxes).map(cb => cb.value);
+            
+            showLoading();
+            
+            Promise.all(scriptIds.map(id => 
+                fetch(`/script/delete/${id}`, { method: 'POST' })
+            ))
+            .then(() => {
+                hideLoading();
+                showNotification(`Successfully deleted ${scriptIds.length} scripts!`, 'success');
+                window.location.reload();
+            })
+            .catch(error => {
+                hideLoading();
+                console.error('Error deleting scripts:', error);
+                showNotification('Error deleting some scripts', 'error');
+            });
+        }
+    }
+
+    function testCurrentScript() {
+        if (!scriptEditor) {
+            showNotification('Script editor not loaded', 'error');
+            return;
+        }
+        
+        const content = scriptEditor.getValue();
+        if (!content.trim()) {
+            showNotification('Please enter some script content to test', 'error');
+            return;
+        }
+        
+        fetch('/script/user-test-script', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+            },
+            body: `content=${encodeURIComponent(content)}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            showTestResults(data);
+        })
+        .catch(error => {
+            console.error('Error testing script:', error);
+            showNotification('Error testing script', 'error');
+        });
+    }
+
+    function showTemplatesModal() {
+        showNotification('Script templates coming soon!', 'info');
+    }
+
+    // Helper functions for modal operations
+    function toggleUserSelect() {
+        const scriptType = document.getElementById('newScriptType').value;
+        const userDiv = document.getElementById('userSelectDiv');
+        
+        if (scriptType === 'user') {
+            userDiv.style.display = 'block';
+        } else {
+            userDiv.style.display = 'none';
+        }
+    }
+
+    function retestScript() {
+        // Get the script ID from the current context
+        if (currentScriptId) {
+            testScript(currentScriptId, scriptEditor.getValue());
+        }
+    }
+
+    function saveNewVersion() {
+        // Implementation for saving new version
+        showNotification('Save version functionality coming soon!', 'info');
+    }
+
+    function viewVersion(versionId) {
+        // Implementation for viewing specific version
+        showNotification('View version functionality coming soon!', 'info');
+    }
+
+    function restoreVersion(versionId) {
+        // Implementation for restoring version
+        showNotification('Restore version functionality coming soon!', 'info');
+    }
+
+    function executeScript() {
+        if (!currentExecuteScriptId) {
+            showNotification('No script selected for execution', 'error');
+            return;
+        }
+        
+        const selectedClients = document.querySelectorAll('#clientSelection input[type="checkbox"]:checked');
+        if (selectedClients.length === 0) {
+            showNotification('Please select at least one client', 'error');
+            return;
+        }
+        
+        const clientIds = Array.from(selectedClients).map(cb => cb.value);
+        const background = document.getElementById('executeInBackground').checked;
+        const notes = document.getElementById('executionNotes').value;
+        
+        showLoading();
+        
+        // Execute script on selected clients
+        Promise.all(clientIds.map(clientId => 
+            fetch('/script/api/execute-script', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `script_id=${currentExecuteScriptId}&user_id=${clientId}&background=${background}&notes=${encodeURIComponent(notes)}`
+            })
+        ))
+        .then(responses => Promise.all(responses.map(r => r.json())))
+        .then(results => {
+            hideLoading();
+            
+            const successful = results.filter(r => r.status === 'success').length;
+            const failed = results.length - successful;
+            
+            if (failed === 0) {
+                showNotification(`Script executed successfully on ${successful} client(s)!`, 'success');
+            } else if (successful === 0) {
+                showNotification(`Failed to execute script on all ${failed} client(s)`, 'error');
+            } else {
+                showNotification(`Script executed on ${successful} client(s), failed on ${failed} client(s)`, 'warning');
+            }
+            
+            // Close modal
+            const modal = bootstrap.Modal.getInstance(document.getElementById('executeModal'));
+            modal.hide();
+        })
+        .catch(error => {
+            hideLoading();
+            console.error('Error executing script:', error);
+            showNotification('Error executing script', 'error');
+        });
+    }
+
+</script>
+{% endblock %}

@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  cosmali:
+    build: .
+    container_name: cosmali-app
+    ports:
+      - "5000:5000"
+    volumes:
+      # Mount database to persist data
+      - ./users.db:/app/users.db
+      # Mount logs directory
+      - ./logs:/app/logs
+      # Mount SSL certificates if you want to use your own
+      - ./cert.pem:/app/cert.pem:ro
+      - ./key.pem:/app/key.pem:ro
+    environment:
+      - PYTHONPATH=/app
+    restart: unless-stopped
+
+networks:
+  default:
+    name: cosmali-network

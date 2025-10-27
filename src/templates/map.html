@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.Default.css" />
+<style>
+    #map {
+        flex: 1;
+        min-height: 500px;
+        border-radius: 10px;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+        position: relative;
+    }
+    
+    .map-container {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 500px;
+        height: calc(100vh - 250px);
+        position: relative;
+    }
+    
+    .leaflet-pane,
+    .leaflet-tile,
+    .leaflet-marker-icon,
+    .leaflet-marker-shadow,
+    .leaflet-tile-container,
+    .leaflet-map-pane svg,
+    .leaflet-map-pane canvas,
+    .leaflet-zoom-box,
+    .leaflet-image-layer,
+    .leaflet-layer {
+        position: absolute;
+        left: 0;
+        top: 0;
+        z-index: 1;
+    }
+    
+    .leaflet-control {
+        z-index: 800 !important;
+    }
+
+    .custom-circle-marker {
+        border-radius: 50%;
+        opacity: 0.7;
+        border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+    
+    .leaflet-bar a, 
+    .leaflet-control-zoom-in, 
+    .leaflet-control-zoom-out {
+        background-color: #333 !important;
+        color: #fff !important;
+        border: 1px solid #666 !important;
+    }
+    
+    .leaflet-bar a:hover {
+        background-color: #444 !important;
+    }
+    
+    .info.legend {
+        background-color: rgba(30, 30, 30, 0.8);
+        padding: 10px;
+        border-radius: 5px;
+        color: #fff;
+        box-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
+    }
+    
+    .info.legend h4 {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+        color: #eee;
+    }
+    
+    .info.legend i {
+        width: 15px;
+        height: 15px;
+        display: inline-block;
+        margin-right: 8px;
+        border-radius: 50%;
+        vertical-align: middle;
+    }
+    
+    .info.legend span {
+        vertical-align: middle;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- New marker cluster plugin -->
+<script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const rawMapData = JSON.parse(document.getElementById('mapData').textContent);
+    let mapData = rawMapData;
+
+    const map = L.map('map').setView([20, 0], 2);
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+        attributionControl: false, subdomains: 'abcd', maxZoom: 19
+    }).addTo(map);
+
+    const clusterLayer = L.markerClusterGroup({ showCoverageOnHover: false, disableClusteringAtZoom: 8 });
+    let markers = [];
+
+    // Parse various timestamp formats into a UTC-based epoch ms
+    function parseTimestamp(lastPing) {
+        if (!lastPing) return NaN;
+        const lp = String(lastPing).trim();
+        // Pure digits: treat as epoch seconds (10) or ms (13+)
+        if (/^\d+$/.test(lp)) {
+            const num = parseInt(lp, 10);
+            return lp.length <= 10 ? num * 1000 : num;
+        }
+        // Common SQLite format "YYYY-MM-DD HH:MM:SS" is stored as UTC in this app
+        // Convert to ISO by replacing space with 'T' and appending 'Z'
+        // Also handle fractional seconds if present
+        const sqliteLike = lp.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/);
+        if (sqliteLike) {
+            const iso = lp.replace(' ', 'T') + 'Z';
+            const d = Date.parse(iso);
+            if (!isNaN(d)) return d;
+        }
+        // Fallback to native Date.parse for other ISO strings (already with T/Z or timezone)
+        const d = Date.parse(lp);
+        return isNaN(d) ? NaN : d;
+    }
+
+    function classifyActivity(lastPing) {
+        const ts = parseTimestamp(lastPing);
+        if (isNaN(ts)) return 'unknown';
+        const ageMinutes = (Date.now() - ts) / 60000;
+        if (ageMinutes < 5) return 'online';
+        if (ageMinutes < 60) return 'recent';
+        if (ageMinutes < 1440) return 'stale';
+        return 'offline';
+    }
+
+    const activityColors = {
+        online: '#2ecc71',
+        recent: '#f1c40f',
+        stale: '#e67e22',
+        offline: '#e74c3c',
+        unknown: '#7f8c8d'
+    };
+
+    function buildPopup(user) {
+        const lastPing = user.last_ping || user.lastPing || '—';
+        const status = classifyActivity(lastPing);
+        return `
+            <div style="min-width:220px">
+                <div style="font-weight:600;font-size:14px;margin-bottom:2px;">${user.pcname || 'User'}</div>
+                <div style="font-size:12px;opacity:.85;">${user.hostname || ''}</div>
+                <hr style="margin:4px 0;border-color:#444;" />
+                <div style="font-size:12px;line-height:1.3;">
+                    <strong>Country:</strong> ${user.country || '—'}<br/>
+                    <strong>IP:</strong> ${user.ip_address || '—'}<br/>
+                    <strong>Status:</strong> <span style="color:${activityColors[status]}">${status}</span><br/>
+                    <strong>Last Ping:</strong> ${lastPing}
+                </div>
+            </div>
+        `;
+    }
+
+    function renderMarkers() {
+        clusterLayer.clearLayers();
+        markers = [];
+        mapData.forEach(user => {
+            if (!user.latitude || !user.longitude) return;
+            const lastPing = user.last_ping || user.lastPing;
+            const status = classifyActivity(lastPing);
+            const color = activityColors[status];
+            const marker = L.circleMarker([user.latitude, user.longitude], {
+                radius: 6,
+                color: '#ffffff55',
+                weight: 1,
+                fillColor: color,
+                fillOpacity: 0.85,
+                className: 'custom-circle-marker'
+            }).bindPopup(buildPopup(user));
+            marker._activityStatus = status;
+            marker._country = (user.country || '').toLowerCase();
+            clusterLayer.addLayer(marker);
+            markers.push(marker);
+        });
+        map.addLayer(clusterLayer);
+        if (clusterLayer.getBounds().isValid()) {
+            map.fitBounds(clusterLayer.getBounds().pad(0.2));
+        }
+    }
+
+    const legend = L.control({position: 'bottomleft'});
+    legend.onAdd = function() {
+        const div = L.DomUtil.create('div', 'info legend');
+        div.innerHTML = `
+            <h4>Activity</h4>
+            ${Object.keys(activityColors).map(k => `<div style="margin:2px 0;">
+                <i style="background:${activityColors[k]}"></i><span>${k}</span>
+            </div>`).join('')}
+            <hr style="margin:6px 0;border-color:#555;"/>
+            <div style="font-size:11px;">
+                <label style="display:block;margin-bottom:4px;">Filter:</label>
+                <select id="statusFilter" style="width:100%;background:#222;color:#eee;border:1px solid #555;border-radius:4px;padding:2px 4px;">
+                    <option value="">All Status</option>
+                    <option value="online">Online (&lt;5m)</option>
+                    <option value="recent">Recent (&lt;1h)</option>
+                    <option value="stale">Stale (&lt;24h)</option>
+                    <option value="offline">Offline (&ge;24h)</option>
+                    <option value="unknown">Unknown</option>
+                </select>
+                <input id="countrySearch" placeholder="Country search" style="margin-top:4px;width:100%;background:#222;color:#eee;border:1px solid #555;border-radius:4px;padding:2px 4px;font-size:11px;" />
+                <button id="resetFilters" style="margin-top:4px;width:100%;background:#444;color:#eee;border:1px solid #666;border-radius:4px;font-size:11px;">Reset</button>
+            </div>
+        `;
+        return div;
+    };
+    legend.addTo(map);
+
+    function applyFilters() {
+        const statusVal = document.getElementById('statusFilter').value;
+        const countryVal = document.getElementById('countrySearch').value.trim().toLowerCase();
+        clusterLayer.clearLayers();
+        markers.forEach(m => {
+            const statusOk = !statusVal || m._activityStatus === statusVal;
+            const countryOk = !countryVal || (m._country && m._country.includes(countryVal));
+            if (statusOk && countryOk) clusterLayer.addLayer(m);
+        });
+    }
+
+    document.addEventListener('change', e => {
+        if(e.target.id === 'statusFilter') applyFilters();
+    });
+    document.addEventListener('input', e => {
+        if(e.target.id === 'countrySearch') applyFilters();
+    });
+    document.addEventListener('click', e => {
+        if(e.target.id === 'resetFilters') {
+            document.getElementById('statusFilter').value='';
+            document.getElementById('countrySearch').value='';
+            applyFilters();
+        }
+    });
+
+    async function refreshData() {
+        try {
+            const res = await fetch('/api/map-data');
+            if(!res.ok) return;
+            const newData = await res.json();
+            mapData = newData;
+            renderMarkers();
+            applyFilters();
+        } catch (e) {
+            console.warn('Map refresh failed', e);
+        }
+    }
+    setInterval(refreshData, 60000); // 1 min
+
+    renderMarkers();
+});
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid pt-2 d-flex flex-column" style="flex: 1;">
+    <!-- Statistics Cards -->
+    {% with include_disk=False %}
+        {% include 'components/stats_cards.html' %}
+    {% endwith %}
+
+    <div class="row flex-grow-1">
+        <div class="col-12">
+            <div class="glass p-4 d-flex flex-column map-container">
+                <h2 class="mb-4">Client Map</h2>
+                <div id="map">
+                    <!-- map rendered here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script id="mapData" type="application/json">{{ map_data|tojson }}</script>
+
+<!-- WebSocket Connection -->
+{% include 'components/websocket_connection.html' %}
+{% endblock %}

@@ -1,0 +1,36 @@
+<!-- Test Results Modal -->
+<div class="modal fade" id="testResultsModal" tabindex="-1" aria-labelledby="testResultsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content bg-dark border-0" style="box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);">
+            <div class="modal-header border-0" style="background: linear-gradient(135deg, #1a1a1a, #2d2d2d);">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-flask me-3 text-primary" style="font-size: 1.5rem;"></i>
+                    <div>
+                        <h5 class="modal-title mb-0" id="testResultsModalLabel">Script Test Results</h5>
+                        <small class="text-muted">PowerShell AST Analysis</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4" style="background: #1a1a1a;">
+                <div id="testResultsContent">
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+                            <span class="visually-hidden">Testing script...</span>
+                        </div>
+                        <h5 class="text-muted">Analyzing Script</h5>
+                        <p class="text-muted">Running PowerShell AST analysis and security checks...</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0" style="background: linear-gradient(135deg, #1a1a1a, #2d2d2d);">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                    <i class="fas fa-times me-1"></i> Close
+                </button>
+                <button type="button" class="btn btn-primary" onclick="retestScript()" id="retestButton" style="display: none;">
+                    <i class="fas fa-redo me-1"></i> Test Again
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

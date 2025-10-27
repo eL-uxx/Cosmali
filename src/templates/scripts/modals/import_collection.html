@@ -1,0 +1,57 @@
+<!-- Import Collection Modal -->
+<div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark">
+            <div class="modal-header">
+                <h5 class="modal-title" id="importModalLabel">Import Scripts</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="importForm" onsubmit="importScripts(event)">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="importFile" class="form-label">Select Collection File</label>
+                        <input type="file" class="form-control bg-dark text-light" id="importFile" accept=".json" required>
+                        <div class="form-text">Select a JSON file exported from the script manager.</div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="overwriteExisting">
+                            <label class="form-check-label" for="overwriteExisting">
+                                Overwrite existing scripts with same name
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="importAsUser">
+                            <label class="form-check-label" for="importAsUser">
+                                Import as user scripts
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-3" id="importUserSelect" style="display: none;">
+                        <label for="importUserId" class="form-label">Assign to User</label>
+                        <select class="form-select bg-dark text-light" id="importUserId">
+                            <option value="">Select User</option>
+                        </select>
+                    </div>
+                    <div id="importPreview" style="display: none;">
+                        <h6>Import Preview:</h6>
+                        <div class="alert alert-info">
+                            <div id="importStats"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-info" onclick="previewImport()">
+                        <i class="fas fa-eye me-1"></i> Preview
+                    </button>
+                    <button type="submit" class="btn btn-success">
+                        <i class="fas fa-upload me-1"></i> Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

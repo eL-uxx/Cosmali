@@ -1,0 +1,685 @@
+{% extends "base.html" %}
+
+{% block extra_css %}
+<style>
+    .user-row-clickable {
+        cursor: pointer;
+        transition: background-color 0.2s ease;
+    }
+    
+    .user-row-clickable:hover {
+        background-color: rgba(255, 255, 255, 0.05) !important;
+    }
+    
+    .user-row-clickable:active {
+        background-color: rgba(255, 255, 255, 0.1) !important;
+    }
+    
+    .user-checkbox {
+        pointer-events: auto;
+        cursor: pointer;
+    }
+    
+    /* Visual feedback for selected r                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="bulkDeleteUsers()">
+                                <i class="fas fa-ban me-1"></i> Blacklist Selecteds */
+    .user-row-clickable:has(.user-checkbox:checked) {
+        background-color: rgba(0, 123, 255, 0.1) !important;
+        border-left: 3px solid #007bff;
+    }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script>
+    // handle user deletion in the UI
+    function deleteUser(userId, pcname) {
+        fetch(`/delete_user/${userId}`, {
+            method: 'POST',
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const userRow = document.getElementById(`user-row-${userId}`);
+                if (userRow) {
+                    userRow.remove();
+                }
+                
+                const alertBox = document.createElement('div');
+                alertBox.className = 'alert alert-success alert-dismissible fade show';
+                alertBox.innerHTML = `
+                    <strong>Success!</strong> ${data.message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                `;
+                document.querySelector('.table-container').before(alertBox);
+                
+                setTimeout(() => {
+                    alertBox.remove();
+                }, 3000);
+            } else {
+                const alertBox = document.createElement('div');
+                alertBox.className = 'alert alert-danger alert-dismissible fade show';
+                alertBox.innerHTML = `
+                    <strong>Error!</strong> ${data.message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                `;
+                document.querySelector('.table-container').before(alertBox);
+                
+                setTimeout(() => {
+                    alertBox.remove();
+                }, 3000);
+            }
+        })
+        .catch(error => {
+            console.error('Error deleting user:', error);
+            const alertBox = document.createElement('div');
+            alertBox.className = 'alert alert-danger alert-dismissible fade show';
+            alertBox.innerHTML = `
+                <strong>Error!</strong> An error occurred while deleting the user
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            `;
+            document.querySelector('.table-container').before(alertBox);
+            
+            setTimeout(() => {
+                alertBox.remove();
+            }, 3000);
+        });
+    }
+
+    // Bulk operations functionality
+    document.addEventListener('DOMContentLoaded', function() {
+    initDynamicTimeUpdates();
+    initDebouncedSearch();
+        const selectAllCheckbox = document.getElementById('selectAll');
+        const userCheckboxes = document.querySelectorAll('.user-checkbox');
+        const bulkToolbar = document.getElementById('bulkToolbar');
+
+        // Handle select all checkbox
+        selectAllCheckbox.addEventListener('change', function() {
+            userCheckboxes.forEach(checkbox => {
+                checkbox.checked = this.checked;
+            });
+            updateBulkToolbar();
+        });
+
+        // Handle individual checkboxes
+        userCheckboxes.forEach(checkbox => {
+            checkbox.addEventListener('change', function() {
+                updateBulkToolbar();
+                updateSelectAllState();
+            });
+        });
+
+        function updateBulkToolbar() {
+            const selectedCount = document.querySelectorAll('.user-checkbox:checked').length;
+            if (selectedCount > 0) {
+                bulkToolbar.classList.remove('d-none');
+            } else {
+                bulkToolbar.classList.add('d-none');
+            }
+        }
+
+        function updateSelectAllState() {
+            const checkedBoxes = document.querySelectorAll('.user-checkbox:checked').length;
+            const totalBoxes = userCheckboxes.length;
+            
+            if (checkedBoxes === 0) {
+                selectAllCheckbox.indeterminate = false;
+                selectAllCheckbox.checked = false;
+            } else if (checkedBoxes === totalBoxes) {
+                selectAllCheckbox.indeterminate = false;
+                selectAllCheckbox.checked = true;
+            } else {
+                selectAllCheckbox.indeterminate = true;
+            }
+        }
+
+        // Load scripts for bulk execution
+        fetch('/script/api/all-scripts')
+            .then(response => response.json())
+            .then(data => {
+                const select = document.getElementById('bulkScriptSelect');
+                if (data.scripts && data.scripts.length > 0) {
+                    data.scripts.forEach(script => {
+                        const option = document.createElement('option');
+                        option.value = script.id;
+                        option.textContent = script.display_name || script.name;
+                        select.appendChild(option);
+                    });
+                } else {
+                    const option = document.createElement('option');
+                    option.value = '';
+                    option.textContent = 'No scripts available';
+                    option.disabled = true;
+                    select.appendChild(option);
+                }
+            })
+            .catch(error => {
+                console.error('Error loading scripts:', error);
+                const select = document.getElementById('bulkScriptSelect');
+                const option = document.createElement('option');
+                option.value = '';
+                option.textContent = 'Error loading scripts';
+                option.disabled = true;
+                select.appendChild(option);
+            });
+
+        // Add click handlers for user rows
+        document.querySelectorAll('.user-row-clickable').forEach(row => {
+            row.addEventListener('click', function(e) {
+                // Don't trigger if clicking on checkbox column or actions column
+                if (e.target.closest('td').hasAttribute('onclick')) {
+                    return;
+                }
+                
+                const userId = this.getAttribute('data-user-id');
+                const checkbox = this.querySelector('.user-checkbox');
+                
+                if (checkbox) {
+                    checkbox.checked = !checkbox.checked;
+                    updateBulkToolbar();
+                    updateSelectAllState();
+                }
+            });
+        });
+    });
+
+    function getSelectedUserIds() {
+        return Array.from(document.querySelectorAll('.user-checkbox:checked')).map(cb => cb.value);
+    }
+
+    function bulkAssignGroup(groupId, groupName) {
+        const userIds = getSelectedUserIds();
+        if (userIds.length === 0) {
+            showAlert('No users selected', 'warning');
+            return;
+        }
+
+        if (confirm(`Assign ${userIds.length} users to group "${groupName}"?`)) {
+            const formData = new FormData();
+            formData.append('group_id', groupId);
+            userIds.forEach(id => formData.append('user_ids', id));
+
+            fetch('/bulk-assign-group', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showAlert(data.message, 'success');
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    showAlert(data.message, 'danger');
+                }
+            })
+            .catch(error => showAlert('Error assigning group', 'danger'));
+        }
+    }
+
+    function bulkAssignTag(tagId, tagName) {
+        const userIds = getSelectedUserIds();
+        if (userIds.length === 0) {
+            showAlert('No users selected', 'warning');
+            return;
+        }
+
+        if (confirm(`Tag ${userIds.length} users with "${tagName}"?`)) {
+            const formData = new FormData();
+            formData.append('tag_id', tagId);
+            userIds.forEach(id => formData.append('user_ids', id));
+
+            fetch('/bulk-assign-tag', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    showAlert(data.message, 'success');
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    showAlert(data.message, 'danger');
+                }
+            })
+            .catch(error => showAlert('Error assigning tag', 'danger'));
+        }
+    }
+
+    function bulkDeleteUsers() {
+        const userIds = getSelectedUserIds();
+        console.log('Selected user IDs for deletion:', userIds);
+        
+        if (userIds.length === 0) {
+            showAlert('No users selected', 'warning');
+            return;
+        }
+
+        if (confirm(`Are you sure you want to blacklist ${userIds.length} selected users?`)) {
+            const formData = new FormData();
+            userIds.forEach(id => formData.append('user_ids', id));
+            
+            console.log('Sending bulk delete request with user IDs:', userIds);
+
+            fetch('/bulk-delete', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => {
+                console.log('Bulk delete response status:', response.status);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                return response.json();
+            })
+            .then(data => {
+                console.log('Bulk delete response data:', data);
+                if (data.status === 'success') {
+                    showAlert(data.message, 'success');
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    showAlert(data.message, 'danger');
+                }
+            })
+            .catch(error => {
+                console.error('Error deleting users:', error);
+                showAlert('Error deleting users: ' + error.message, 'danger');
+            });
+        }
+    }
+
+    function showBulkScriptModal() {
+        const userIds = getSelectedUserIds();
+        if (userIds.length === 0) {
+            showAlert('No users selected', 'warning');
+            return;
+        }
+
+        document.getElementById('selectedUsersCount').textContent = userIds.length;
+        new bootstrap.Modal(document.getElementById('bulkScriptModal')).show();
+    }
+
+    // Handle bulk script execution form
+    document.getElementById('bulkScriptForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const scriptId = document.getElementById('bulkScriptSelect').value;
+        const userIds = getSelectedUserIds();
+        
+        if (!scriptId || userIds.length === 0) {
+            showAlert('Please select a script and users', 'warning');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('script_id', scriptId);
+        userIds.forEach(id => formData.append('user_ids', id));
+
+        fetch('/bulk-execute-script', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                showAlert(data.message, 'success');
+                bootstrap.Modal.getInstance(document.getElementById('bulkScriptModal')).hide();
+            } else {
+                showAlert(data.message, 'danger');
+            }
+        })
+        .catch(error => showAlert('Error executing script', 'danger'));
+    });
+
+    function showAlert(message, type) {
+        const alertDiv = document.createElement('div');
+        alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+        alertDiv.innerHTML = `
+            <strong>${type === 'success' ? 'Success!' : type === 'warning' ? 'Warning!' : 'Error!'}</strong> ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        `;
+        document.querySelector('.table-container').before(alertDiv);
+        
+        setTimeout(() => {
+            alertDiv.remove();
+        }, 5000);
+    }
+
+    // --- Relative time + color coding ---
+    function initDynamicTimeUpdates() {
+        function formatTimeAgo(ts) {
+            if(!ts) return '-';
+            const date = new Date(ts.replace(' ', 'T') + 'Z'); // assume UTC stored
+            const now = new Date();
+            const diffMs = now - date;
+            const diffSec = Math.floor(diffMs/1000);
+            const diffMin = Math.floor(diffSec/60);
+            const diffHr = Math.floor(diffMin/60);
+            if (diffSec < 60) return diffSec + 's ago';
+            if (diffMin < 60) return diffMin + 'm ago';
+            if (diffHr < 24) return diffHr + 'h ago';
+            const days = Math.floor(diffHr/24);
+            return days + 'd ago';
+        }
+        function classify(tsEl) {
+            const ts = tsEl.getAttribute('data-timestamp');
+            if(!ts) return;
+            const date = new Date(ts.replace(' ', 'T') + 'Z');
+            const diffMin = (Date.now() - date.getTime())/60000;
+            tsEl.classList.remove('text-success','text-warning','text-danger');
+            if (diffMin <= 5) tsEl.classList.add('text-success');
+            else if (diffMin <= 15) tsEl.classList.add('text-warning');
+            else tsEl.classList.add('text-danger');
+        }
+        function updateAll() {
+            document.querySelectorAll('.last-ping-time').forEach(el => {
+                el.textContent = formatTimeAgo(el.getAttribute('data-timestamp'));
+                classify(el);
+            });
+        }
+        updateAll();
+        setInterval(updateAll, 30000); // refresh every 30s
+    }
+
+    // --- Debounced Search ---
+    function initDebouncedSearch() {
+        const input = document.getElementById('userSearchInput');
+        const form = document.getElementById('userSearchForm');
+        if(!input) return;
+        let debounceTimer;
+        form.addEventListener('submit', (e)=>{ e.preventDefault(); });
+        input.addEventListener('input', ()=>{
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(()=> performSearch(input.value.trim()), 350);
+        });
+    }
+    function performSearch(query) {
+        const params = new URLSearchParams(window.location.search);
+        if(query) params.set('search', query); else params.delete('search');
+        params.set('format','json');
+        fetch('/dashboard?' + params.toString())
+            .then(r=>r.json())
+            .then(data=>{
+                rebuildUserTable(data.users);
+            })
+            .catch(err=> console.error('Search error', err));
+    }
+    function rebuildUserTable(users) {
+        const tbody = document.querySelector('table tbody');
+        if(!tbody) return;
+        tbody.innerHTML='';
+        users.forEach(user=>{
+            const tr = document.createElement('tr');
+            tr.id = 'user-row-' + user.id;
+            tr.className = 'user-row-clickable';
+            tr.dataset.userId = user.id;
+            tr.innerHTML = `
+                <td onclick="event.stopPropagation();"><input type="checkbox" class="form-check-input user-checkbox" value="${user.id}"></td>
+                <td><span class="badge bg-dark">${user.id}</span></td>
+                <td><span class="text-secondary">${escapeHtml(user.pcname)}</span></td>
+                <td><span class="text-info" title="${escapeHtml(user.hostname||'')}">${escapeHtml(user.ip_address||'')}</span></td>
+                <td class="country-name"><span class="text-secondary">${escapeHtml(user.country||'')}</span></td>
+                <td><div class="d-flex flex-wrap gap-1">${
+                    (user.groups||[]).map(g=>`<span class="badge" style="background-color:${g.color}; font-size:0.7em;">${escapeHtml(g.name)}</span>`).join('') +
+                    (user.tags||[]).map(t=>`<span class="badge" style="background-color:${t.color}; font-size:0.7em;">#${escapeHtml(t.name)}</span>`).join('')
+                }</div></td>
+                <td><div class="d-flex align-items-center"><span class="activity-indicator ${user.is_active ? 'active':'inactive'}"></span><span class="${user.is_active ? 'text-success':'text-danger'}">${user.is_active ? 'Active':'Inactive'}</span></div></td>
+                <td title="${user.last_ping}"><span class="last-ping-time" data-timestamp="${user.last_ping}"></span></td>
+                <td onclick="event.stopPropagation();">
+                    <a href="/script/user/${user.id}" class="btn-action edit" title="Edit User Scripts"><i class="fas fa-edit"></i></a>
+                    <button class="btn-action delete" title="Blacklist User" onclick='deleteUser(${user.id}, ${JSON.stringify(user.pcname)})'><i class="fas fa-ban"></i></button>
+                </td>`;
+            tbody.appendChild(tr);
+        });
+        initDynamicTimeUpdates();
+    }
+    function escapeHtml(str){
+        if(str==null) return '';
+        return str.replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    }
+
+    // WebSocket user update hook (websocket_connection.html calls handleWebSocketMessage if defined)
+    window.handleWebSocketMessage = function(payload){
+        if (payload.type === 'user_update' && payload.data){
+            const u = payload.data;
+            const row = document.getElementById('user-row-' + u.id);
+            if (row){
+                // Update IP/hostname tooltip
+                const ipCell = row.querySelector('td:nth-child(4) span.text-info');
+                if (ipCell){
+                    ipCell.textContent = u.ip_address || '';
+                    ipCell.title = u.hostname || '';
+                }
+                // Update country
+                const countryCell = row.querySelector('td:nth-child(5) span');
+                if (countryCell){ countryCell.textContent = u.country || ''; }
+                // Activity
+                const indicator = row.querySelector('.activity-indicator');
+                if (indicator){
+                    indicator.classList.toggle('active', !!u.is_active);
+                    indicator.classList.toggle('inactive', !u.is_active);
+                }
+                const actText = row.querySelector('td:nth-child(7) span:last-child');
+                if (actText){
+                    actText.textContent = u.is_active ? 'Active' : 'Inactive';
+                    actText.className = u.is_active ? 'text-success' : 'text-danger';
+                }
+                const lastPingEl = row.querySelector('.last-ping-time');
+                if (lastPingEl){
+                    lastPingEl.setAttribute('data-timestamp', u.last_ping);
+                }
+                initDynamicTimeUpdates();
+            }
+        }
+    }
+</script>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid d-flex flex-column p-0 pt-2">
+    <!-- Statistics Cards -->
+    {% with include_disk=True, include_active_users=True %}
+        {% include 'components/stats_cards.html' %}
+    {% endwith %}
+
+    <!-- Users Table Card -->
+    <div class="row flex-grow-1">
+        <div class="col-12">
+            <div class="glass p-4 d-flex flex-column h-100">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h2 class="welcome-text">Users</h2>
+                    <div class="d-flex align-items-center">
+                        <form id="userSearchForm" class="d-flex search-container me-3">
+                            <input type="text" id="userSearchInput" name="search" class="form-control form-control-sm search-input" placeholder="Search users..." value="{{ (search_term or '')|e }}">
+                            <button type="submit" class="btn btn-sm search-btn">
+                                <i class="fas fa-search"></i> Search
+                            </button>
+                        </form>
+                        <!-- Bulk Operations Toolbar -->
+                        <div id="bulkToolbar" class="d-none">
+                            <div class="btn-group" role="group">
+                                <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="fas fa-users"></i> Group Actions
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-dark">
+                                    {% for group in groups %}
+                                    <li><a class="dropdown-item" href="#" onclick='bulkAssignGroup({{ group.id }}, {{ group.name|tojson }})'>
+                                        <span class="color-circle" style="background-color: {{ group.color }}; width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 5px;"></span>
+                                        {{ group.name|e }}
+                                    </a></li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            <div class="btn-group" role="group">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="fas fa-tag"></i> Tag Actions
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-dark">
+                                    {% for tag in tags %}
+                                    <li><a class="dropdown-item" href="#" onclick='bulkAssignTag({{ tag.id }}, {{ tag.name|tojson }})'>
+                                        <span class="color-circle" style="background-color: {{ tag.color }}; width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 5px;"></span>
+                                        {{ tag.name|e }}
+                                    </a></li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-success" onclick="showBulkScriptModal()">
+                                <i class="fas fa-play"></i> Execute Script
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="bulkDeleteUsers()">
+                                <i class="fas fa-trash"></i> Delete Selected
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="table-responsive flex-grow-1 table-container">
+                    <table class="table table-borderless">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <input type="checkbox" id="selectAll" class="form-check-input">
+                                </th>
+                                <th class="sortable" onclick="sortTable('id')">
+                                    ID
+                                    {% if current_sort == 'id' %}
+                                        <span class="sort-icon">
+                                            {% if current_order == 'asc' %}↑{% else %}↓{% endif %}
+                                        </span>
+                                    {% endif %}
+                                </th>
+                                <th class="sortable" onclick="sortTable('pcname')">
+                                    PC Name
+                                    {% if current_sort == 'pcname' %}
+                                        <span class="sort-icon">
+                                            {% if current_order == 'asc' %}↑{% else %}↓{% endif %}
+                                        </span>
+                                    {% endif %}
+                                </th>
+                                <th class="sortable" onclick="sortTable('ip_address')">
+                                    IP Address
+                                    {% if current_sort == 'ip_address' %}
+                                        <span class="sort-icon">
+                                            {% if current_order == 'asc' %}↑{% else %}↓{% endif %}
+                                        </span>
+                                    {% endif %}
+                                </th>
+                                <th class="sortable" onclick="sortTable('country')">
+                                    Country
+                                    {% if current_sort == 'country' %}
+                                        <span class="sort-icon">
+                                            {% if current_order == 'asc' %}↑{% else %}↓{% endif %}
+                                        </span>
+                                    {% endif %}
+                                </th>
+                                <th>Groups & Tags</th>
+                                <th class="sortable" onclick="sortTable('is_active')">
+                                    Activity
+                                    {% if current_sort == 'is_active' %}
+                                        <span class="sort-icon">
+                                            {% if current_order == 'asc' %}↑{% else %}↓{% endif %}
+                                        </span>
+                                    {% endif %}
+                                </th>
+                                <th class="sortable" onclick="sortTable('last_ping')">
+                                    Last Ping
+                                    {% if current_sort == 'last_ping' %}
+                                        <span class="sort-icon">
+                                            {% if current_order == 'asc' %}↑{% else %}↓{% endif %}
+                                        </span>
+                                    {% endif %}
+                                </th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for user in users %}
+                            <tr id="user-row-{{ user.id }}" class="user-row-clickable" data-user-id="{{ user.id }}">
+                                <td onclick="event.stopPropagation();">
+                                    <input type="checkbox" class="form-check-input user-checkbox" value="{{ user.id }}">
+                                </td>
+                                <td><span class="badge bg-dark">{{ user.id }}</span></td>
+                                <td><span class="text-secondary">{{ user.pcname|e }}</span></td>
+                                <td><span class="text-info">{{ user.ip_address }}</span></td>
+                                <td class="country-name">
+                                    <span class="text-secondary">{{ user.country }}</span>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        {% for group in user.groups %}
+                                        <span class="badge" style="background-color: {{ group.color }}; font-size: 0.7em;">
+                                            {{ group.name|e }}
+                                        </span>
+                                        {% endfor %}
+                                        {% for tag in user.tags %}
+                                        <span class="badge" style="background-color: {{ tag.color }}; font-size: 0.7em;">
+                                            #{{ tag.name|e }}
+                                        </span>
+                                        {% endfor %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <span class="activity-indicator {% if user.is_active %}active{% else %}inactive{% endif %}"></span>
+                                        <span class="{% if user.is_active %}text-success{% else %}text-danger{% endif %}">
+                                            {{ "Active" if user.is_active else "Inactive" }}
+                                        </span>
+                                    </div>
+                                </td>
+                                <td title="{{ user.last_ping }}">
+                                    <span class="last-ping-time" data-timestamp="{{ user.last_ping }}"></span>
+                                </td>
+                                <td onclick="event.stopPropagation();">
+                                    <a href="{{ url_for('script.user_scripts', user_id=user.id) }}" class="btn-action edit" title="Edit User Scripts">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <button class="btn-action delete" title="Blacklist User" onclick='deleteUser({{ user.id }}, {{ user.pcname|tojson }})'>
+                                        <i class="fas fa-ban"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Pagination -->
+                {% include 'components/pagination.html' %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- WebSocket Connection -->
+{% include 'components/websocket_connection.html' %}
+
+<!-- Bulk Script Execution Modal -->
+<div class="modal fade" id="bulkScriptModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content bg-dark">
+            <div class="modal-header">
+                <h5 class="modal-title">Execute Script on Selected Clients</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="bulkScriptForm">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="bulkScriptSelect" class="form-label">Select Script</label>
+                        <select class="form-select bg-dark text-light" id="bulkScriptSelect" required>
+                            <option value="">Choose a script...</option>
+                            <!-- Scripts will be loaded via JavaScript -->
+                        </select>
+                    </div>
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> 
+                        <span id="selectedUsersCount">0</span> users selected for script execution.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success">Execute Script</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
